@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#080e18" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Airbus H130 (UK 13007) — O‘zbekiston 3D Flight Simulator</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- Three.js WebGL Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Cockpit Windshield Rain & Wiper Overlay (Only visible in Cockpit view) -->
+  <canvas id="windshield-canvas"></canvas>
+
+  <!-- Subtle Lightning Flash Overlay -->
+  <div id="lightning-flash"></div>
+
+  <!-- Floating On-Screen 3D Destination Waypoint Marker -->
+  <div id="target-marker" class="hidden">
+    <span class="tm-arrow" id="tm-arrow">&#9670;</span>
+    <span class="tm-name" id="tm-name">Registon</span>
+    <span class="tm-dist" id="tm-dist">2.4 km</span>
+  </div>
+
+  <!-- Walkaround Crosshair -->
+  <div id="crosshair" class="hidden">
+    <div class="crosshair-dot"></div>
+  </div>
+
+  <!-- Sightseeing / Look-Down Scenery Controls Bar (Active in Manzara / Hover-Look mode) -->
+  <div id="sight-bar" class="glass-panel hidden">
+    <span class="sight-badge">MANZARA KO‘RISH</span>
+    <button id="btn-sight-down" class="btn-mini">Pastga (90°)</button>
+    <button id="btn-sight-horizon" class="btn-mini">Ufqqa</button>
+    <button id="btn-sight-zin" class="btn-mini icon-sq" title="Yaqinlashtirish">+</button>
+    <button id="btn-sight-zout" class="btn-mini icon-sq" title="Uzoqlashtirish">&minus;</button>
+    <button id="btn-sight-exit" class="btn-mini primary">Parvozga qaytish (B)</button>
+  </div>
+
+  <!-- Interactive Walkaround Prompt (Door / Enter Cockpit) -->
+  <div id="interact-prompt" class="hidden">
+    <button id="interact-btn" class="interact-pill">
+      <span class="key-badge" id="interact-key">E</span>
+      <span id="interact-text">Eshikni ochish</span>
+    </button>
+    <button id="enter-btn" class="interact-pill secondary">
+      <span class="key-badge">F</span>
+      <span id="enter-text">Kabinaga o‘tirish</span>
+    </button>
+  </div>
+
+  <!-- ======================================================================
+       MINIMALIST START SCREEN (Single Launch Button + Guide)
+       ====================================================================== -->
+  <div id="start-screen">
+    <div class="start-rail">
+      <div class="start-header">
+        <div class="brand-kicker">
+          <span class="kicker-dot"></span>
+          <span>UZBEKISTAN HELICOPTERS</span>
+          <span class="kicker-sep">/</span>
+          <span class="kicker-reg">UK 13007</span>
+        </div>
+        <h1 class="start-title">AIRBUS H130</h1>
+        <div class="start-subtitle">O‘ZBEKISTON 3D SIMULATOR</div>
+      </div>
+
+      <div class="start-divider"></div>
+
+      <nav class="start-nav" aria-label="Asosiy menyu">
+        <button id="btn-start-flight" class="menu-item primary">
+          <span class="menu-item-main">
+            <span class="menu-title">Parvozni boshlash</span>
+            <span class="menu-sub">Joylashuvingiz avtomatik aniqlanadi &middot; Real GPS</span>
+          </span>
+          <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 18l6-6-6-6" />
+          </svg>
+        </button>
+
+        <button id="btn-open-guide" class="menu-item">
+          <span class="menu-item-main">
+            <span class="menu-title">O‘quv qo‘llanmasi</span>
+            <span class="menu-sub">Boshqaruv, navigator, muzika va tizimlar</span>
+          </span>
+          <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+          </svg>
+        </button>
+      </nav>
+
+      <div class="start-footer">
+        <div class="quality-inline">
+          <span class="quality-label">Grafika</span>
+          <div class="segmented" id="start-quality">
+            <button data-q="low">Past</button>
+            <button data-q="medium" class="active">O‘rta</button>
+            <button data-q="high">Yuqori</button>
+          </div>
+        </div>
+        <div class="route-meta">
+          Butun O‘zbekiston xaritasi &middot; Toshkent, Samarqand, Buxoro, Xiva, Farg‘ona, Urgut
+        </div>
+      </div>
+    </div>
+
+    <div class="start-corner-tag">
+      <span id="start-loc-name">REAL GPS XARITA</span>
+      <span id="start-loc-coords">39.6548° N &nbsp; 66.9756° E</span>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MAIN HUD (LARGE, CLEAR, HIGH-CONTRAST AVIATION CONTROLS)
+       ====================================================================== -->
+  <div id="hud" class="hidden">
+    <!-- TOP BAR -->
+    <div class="hud-top">
+      <!-- Left Callsign & Destination -->
+      <div class="hud-brand-box">
+        <div class="hud-callsign">
+          <span class="dot-live"></span>
+          <b>UK 13007</b>
+          <span id="mode-badge" class="mode-tag">PIYODA</span>
+          <span id="ap-badge" class="mode-tag green hidden">AVTOPILOT</span>
+        </div>
+        <div class="hud-route-line" id="route-summary">
+          Manzil tanlanmagan &middot; Xaritadan belgilang (M)
+        </div>
+      </div>
+
+      <!-- Center Compass Tape -->
+      <div class="compass-box">
+        <canvas id="compass-canvas" width="360" height="46"></canvas>
+        <div class="compass-hdg" id="hud-hdg">180°</div>
+      </div>
+
+      <!-- Right Action Buttons (Big & Easily Readable) -->
+      <div class="hud-actions">
+        <button id="btn-engine-quick" class="hud-btn accent" title="Dvigatelni yoqish / o‘chirish (X)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+          <span id="lbl-engine-quick">Dvigatel</span>
+        </button>
+        <button id="btn-hover-view" class="hud-btn" title="Havoda to‘xtab pastdagi manzaralarni ko‘rish (B)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span id="lbl-hover-view">Manzara</span>
+        </button>
+        <button id="btn-autopilot" class="hud-btn" title="Manzilga tekis Avtopilot (Z)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+          <span>Avtopilot</span>
+        </button>
+        <button id="btn-speed-mult" class="hud-btn" title="Uzoq masofa uchun tezlik (1x / 2x / 4x / 8x)">
+          <span id="lbl-speed-mult">1x</span>
+        </button>
+        <button id="btn-rotor-sound" class="hud-btn active-green" title="Parrak ovozini o‘chirish / yoqish (U)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+          <span id="lbl-rotor-sound">Parrak</span>
+        </button>
+        <button id="btn-camera" class="hud-btn" title="Kamera almashtirish (V)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+          <span id="cam-label">Piyoda</span>
+        </button>
+        <button id="btn-cockpit" class="hud-btn" title="Kabina boshqaruvi (P)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          <span>Kabina</span>
+        </button>
+        <button id="btn-map" class="hud-btn" title="Samarqand Real Navigator Xarita (M)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+          <span>Xarita</span>
+        </button>
+        <button id="btn-music" class="hud-btn" title="Muzika pleyer (N)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          <span>Muzika</span>
+        </button>
+        <button id="btn-hud-guide" class="hud-btn" title="Qo‘llanma (G)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>Qo‘llanma</span>
+        </button>
+        <button id="btn-exit-heli" class="hud-btn hidden" title="Vertolyotdan tushish (F)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span>Tushish</span>
+        </button>
+        <button id="btn-touch-toggle" class="hud-btn icon-only" title="Mobil boshqaruv">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+        </button>
+        <button id="btn-menu" class="hud-btn icon-only" title="Sozlamalar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- FEMALE VOICE / RADIO TOAST -->
+    <div id="atc-toast" class="hidden">
+      <div class="atc-badge">VOICE</div>
+      <div id="atc-text">Samarqand aeroporti: UK 13007 parvozga tayyor.</div>
+    </div>
+
+    <!-- WARNING BANNER -->
+    <div id="warning-banner" class="hidden">OGOHLANTIRISH</div>
+
+    <!-- INTERACTIVE COCKPIT SWITCHBOARD DRAWER -->
+    <aside id="cockpit-drawer" class="glass-panel hidden">
+      <div class="panel-header">
+        <div>
+          <h3>H130 Kabina paneli</h3>
+          <small>Barcha tizimlar va ob-havo</small>
+        </div>
+        <button id="btn-close-cockpit" class="icon-close" aria-label="Yopish">&times;</button>
+      </div>
+
+      <div class="switch-section">
+        <div class="section-title">Elektr va dvigatel</div>
+        <div class="switch-grid">
+          <button class="sw-btn" id="sw-batt"><span class="led"></span><b>BATAREYA</b><small>28V DC</small></button>
+          <button class="sw-btn" id="sw-avionics"><span class="led"></span><b>AVIONIKA</b><small>Garmin / VEMD</small></button>
+          <button class="sw-btn" id="sw-fadec"><span class="led"></span><b>DVIGATEL</b><small id="lbl-fadec">O‘CHIQ</small></button>
+        </div>
+      </div>
+
+      <div class="switch-section">
+        <div class="section-title">Kabina, eshik va chiroqlar</div>
+        <div class="switch-grid">
+          <button class="sw-btn" id="sw-door"><span class="led"></span><b>ESHIK</b><small id="lbl-door">YOPIQ</small></button>
+          <button class="sw-btn" id="sw-landing"><span class="led"></span><b>PROJEKTOR</b><small>Qo‘nish nuri</small></button>
+          <button class="sw-btn active" id="sw-rotor-sound"><span class="led"></span><b>PARRAK OVOZI</b><small id="lbl-sw-rotor">YOQIQ</small></button>
+        </div>
+      </div>
+
+      <div class="switch-section">
+        <div class="section-title">Oyna artgich va parvoz yordami</div>
+        <div class="switch-grid">
+          <button class="sw-btn" id="sw-wiper"><span class="led"></span><b>OYNA ARTGICH</b><small id="lbl-wiper">O‘CHIQ</small></button>
+          <button class="sw-btn active" id="sw-hover"><span class="led"></span><b>TEKIS PARVOZ</b><small id="lbl-hover">YOQIQ</small></button>
+          <button class="sw-btn active" id="sw-waypoints"><span class="led"></span><b>3D YO‘LAK</b><small id="lbl-wp">YOQIQ</small></button>
+        </div>
+      </div>
+
+      <div class="switch-section">
+        <div class="section-title">Ob-havo va kun vaqti</div>
+        <div class="pill-row" id="weather-pills">
+          <button data-weather="clear" class="active">Quyosh</button>
+          <button data-weather="fog">Tuman</button>
+          <button data-weather="rain">Yomg‘ir</button>
+          <button data-weather="storm">Bo‘ron</button>
+        </div>
+        <div class="pill-row" id="time-pills">
+          <button data-time="day" class="active">Kunduzi</button>
+          <button data-time="sunset">Oqshom</button>
+          <button data-time="night">Tungi</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MUSIC PLAYER DRAWER -->
+    <aside id="music-drawer" class="glass-panel hidden">
+      <div class="panel-header">
+        <div>
+          <h3>Kabina Muzika Pleyeri</h3>
+          <small id="music-source-hint">muzika/ papkasi yoki MP3 tanlang</small>
+        </div>
+        <button id="btn-close-music" class="icon-close" aria-label="Yopish">&times;</button>
+      </div>
+
+      <div class="music-now">
+        <div class="music-title" id="music-track-name">MP3 fayl qo‘shilmagan</div>
+        <div class="music-time"><span id="music-cur">0:00</span> / <span id="music-dur">0:00</span></div>
+      </div>
+
+      <input type="range" id="music-seek" class="music-seek" min="0" max="100" value="0" />
+
+      <div class="music-controls">
+        <button id="btn-music-prev" class="btn-mini" title="Oldingi">&laquo;</button>
+        <button id="btn-music-play" class="btn-mini primary">Ijro etish</button>
+        <button id="btn-music-next" class="btn-mini" title="Keyingi">&raquo;</button>
+      </div>
+
+      <div class="music-vol-row">
+        <span>Ovoz</span>
+        <input type="range" id="music-volume" min="0" max="100" value="65" />
+      </div>
+
+      <div class="music-upload-row">
+        <label class="btn-mini primary file-pick-btn">
+          + MP3 qo‘shish
+          <input type="file" id="music-file-input" accept="audio/*,.mp3,.wav,.ogg,.m4a" multiple hidden />
+        </label>
+        <button id="btn-music-rescan" class="btn-mini">muzika/ yangilash</button>
+      </div>
+
+      <div id="music-playlist-list" class="music-list"></div>
+    </aside>
+
+    <!-- BOTTOM LEFT TELEMETRY HUD (LARGE & CRYSTAL CLEAR) -->
+    <div id="flight-hud" class="glass-panel">
+      <div class="telemetry-row">
+        <div class="tele-item">
+          <label>BALANDLIK</label>
+          <div class="tele-val"><span id="hud-alt">0</span> <small>m</small></div>
+        </div>
+        <div class="tele-item">
+          <label>TEZLIK</label>
+          <div class="tele-val"><span id="hud-spd">0</span> <small>km/s</small></div>
+        </div>
+        <div class="tele-item">
+          <label>VERTIKAL</label>
+          <div class="tele-val"><span id="hud-vsi">0.0</span> <small>m/s</small></div>
+        </div>
+      </div>
+      <div class="bars-grid">
+        <div class="bar-item">
+          <div class="bar-head"><span>PARRAK</span><b id="hud-nr">0%</b></div>
+          <div class="bar-track"><div class="bar-fill cyan" id="bar-nr"></div></div>
+        </div>
+        <div class="bar-item">
+          <div class="bar-head"><span>TURBINA</span><b id="hud-n1">0%</b></div>
+          <div class="bar-track"><div class="bar-fill green" id="bar-n1"></div></div>
+        </div>
+        <div class="bar-item">
+          <div class="bar-head"><span>QUVVAT</span><b id="hud-trq">0%</b></div>
+          <div class="bar-track"><div class="bar-fill amber" id="bar-trq"></div></div>
+        </div>
+        <div class="bar-item">
+          <div class="bar-head"><span>YOQILG‘I</span><b id="hud-fuel">100%</b></div>
+          <div class="bar-track"><div class="bar-fill blue" id="bar-fuel"></div></div>
+        </div>
+      </div>
+      <div class="status-strip">
+        <span id="st-wiper">Dvornik: O‘chiq</span>
+        <span id="st-weather">Quyosh</span>
+        <span id="st-hover">Tekis: Yoqiq</span>
+        <span id="st-wind">Shamol: 4 km/s</span>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         REAL LIVE SAMARKAND MOVING-MAP NAVIGATOR (Garmin / Yandex Style)
+         ==================================================================== -->
+    <div id="navigator-panel" class="glass-panel">
+      <!-- Live Turn-by-Turn Guidance Header -->
+      <div class="nav-guidance-bar">
+        <div class="nav-dir-arrow" id="nav-dir-arrow">&#8593;</div>
+        <div class="nav-dir-info">
+          <div class="nav-instruction" id="nav-instruction">Manzil tanlanmagan</div>
+          <div class="nav-dest-meta">
+            <b id="nav-dist">Xaritani oching (M)</b> <span id="nav-eta"></span> <span id="nav-dest-short"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Real Live Satellite + Street Labels Moving Map -->
+      <div class="nav-map-wrap">
+        <canvas id="minimap-canvas" width="320" height="210"></canvas>
+        <div class="nav-map-tools">
+          <button id="btn-nav-mode" class="nav-tool-btn" title="Xarita yo‘nalishi (Heading-Up / North-Up)">&#8593;</button>
+          <button id="btn-nav-zin" class="nav-tool-btn" title="Yaqinlashtirish">+</button>
+          <button id="btn-nav-zout" class="nav-tool-btn" title="Uzoqlashtirish">&minus;</button>
+        </div>
+      </div>
+
+      <!-- Quick Navigator Action Strip -->
+      <div class="nav-footer-bar">
+        <button id="btn-nav-ap" class="btn-mini">Avtopilot</button>
+        <button id="btn-nav-expand" class="btn-mini primary">Manzil tanlash (M)</button>
+      </div>
+    </div>
+
+    <!-- MOBILE TOUCH CONTROLS -->
+    <div id="mobile-controls" class="hidden">
+      <div id="joy-zone">
+        <div id="joy-base">
+          <div id="joy-stick"></div>
+        </div>
+        <div class="joy-hint" id="joy-hint">YURISH / UCHISH</div>
+      </div>
+
+      <div id="right-touch-pad">
+        <div class="touch-col">
+          <button class="touch-btn lift" id="m-up">&#9650;<small>KO‘T</small></button>
+          <button class="touch-btn lift" id="m-down">&#9660;<small>TUSH</small></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       STRUCTURED O'QUV QO'LLANMASI MODAL
+       ====================================================================== -->
+  <div id="guide-modal" class="modal-backdrop hidden">
+    <div class="modal-card guide-card">
+      <div class="panel-header">
+        <div>
+          <h3>O‘quv qo‘llanmasi &mdash; Airbus H130 O‘zbekiston</h3>
+          <small>Parvoz, real navigator, muzika va tizimlar</small>
+        </div>
+        <button id="btn-close-guide" class="icon-close" aria-label="Yopish">&times;</button>
+      </div>
+
+      <div class="guide-tabs" role="tablist">
+        <button class="guide-tab active" data-tab="startup">1. Tez boshlash</button>
+        <button class="guide-tab" data-tab="controls">2. Boshqaruv</button>
+        <button class="guide-tab" data-tab="extra">3. Navigator va Muzika</button>
+      </div>
+
+      <div class="guide-pane active" data-pane="startup">
+        <div class="guide-steps">
+          <div class="guide-step">
+            <span class="step-num">01</span>
+            <div>
+              <b>Kabinaga kirish</b>
+              <p>Aeroportda vertolyot eshigiga yaqinlashib <kbd>E</kbd> bilan oching va <kbd>F</kbd> bilan o‘tiring.</p>
+            </div>
+          </div>
+          <div class="guide-step">
+            <span class="step-num">02</span>
+            <div>
+              <b>Dvigatelni 1 bosishda yoqish</b>
+              <p>Yuqoridagi <b>Start</b> tugmasini (yoki <kbd>X</kbd>) bosing — parrak 3 soniyada 100% ga chiqadi.</p>
+            </div>
+          </div>
+          <div class="guide-step">
+            <span class="step-num">03</span>
+            <div>
+              <b>Silliq ko‘tarilish va parvoz</b>
+              <p><kbd>Space</kbd> — ko‘tarilish, <kbd>C</kbd> — tushish, <kbd>W</kbd>/<kbd>S</kbd> — oldinga/orqaga, <kbd>A</kbd>/<kbd>D</kbd> — chap/o‘ngga tekis burilish.</p>
+            </div>
+          </div>
+          <div class="guide-step">
+            <span class="step-num">04</span>
+            <div>
+              <b>Real Samarqand Navigatori</b>
+              <p>O‘ng pastdagi jonli navigatorda ko‘chalar, masofa, vaqt (ETA) va burilish strelkasi ko‘rinib turadi. Istalgan joyni tanlash uchun <kbd>M</kbd> bosing.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="guide-pane" data-pane="controls">
+        <div class="guide-cols">
+          <div class="guide-box">
+            <h4>Piyoda va kabina</h4>
+            <div class="key-row"><span>Yurish</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
+            <div class="key-row"><span>Atrofga qarash</span><span>Sichqoncha surish</span></div>
+            <div class="key-row"><span>Eshikni ochish / yopish</span><span><kbd>E</kbd></span></div>
+            <div class="key-row"><span>Kabinaga kirish / tushish</span><span><kbd>F</kbd></span></div>
+            <div class="key-row"><span>Kamera (Kabina / Tashqi / 360°)</span><span><kbd>V</kbd></span></div>
+          </div>
+
+          <div class="guide-box">
+            <h4>Silliq parvoz</h4>
+            <div class="key-row"><span>Dvigatel Start / Stop</span><span><kbd>X</kbd></span></div>
+            <div class="key-row"><span>Ko‘tarilish / Tushish</span><span><kbd>Space</kbd> / <kbd>C</kbd></span></div>
+            <div class="key-row"><span>Oldinga / Orqaga</span><span><kbd>W</kbd> / <kbd>S</kbd></span></div>
+            <div class="key-row"><span>Chap / O‘ngga burilish</span><span><kbd>A</kbd> / <kbd>D</kbd></span></div>
+            <div class="key-row"><span>Yonlama siljish</span><span><kbd>Q</kbd> / <kbd>E</kbd></span></div>
+          </div>
+
+          <div class="guide-box">
+            <h4>Tizimlar va ob-havo</h4>
+            <div class="key-row"><span>Avtopilot (Manzilga uchish)</span><span><kbd>Z</kbd></span></div>
+            <div class="key-row"><span>Kabina tugmalari paneli</span><span><kbd>P</kbd></span></div>
+            <div class="key-row"><span>Katta Samarqand Xaritasi</span><span><kbd>M</kbd></span></div>
+            <div class="key-row"><span>Muzika pleyer</span><span><kbd>N</kbd></span></div>
+            <div class="key-row"><span>Oyna artgich / Ob-havo</span><span><kbd>K</kbd> / <kbd>R</kbd></span></div>
+          </div>
+
+          <div class="guide-box">
+            <h4>Mobil boshqaruv</h4>
+            <div class="key-row"><span>Uchish va burilish</span><span>Chap joystik</span></div>
+            <div class="key-row"><span>Ko‘tarilish / Tushish</span><span>O‘ng &#9650; / &#9660;</span></div>
+            <div class="key-row"><span>Qarash</span><span>Ekranni surish</span></div>
+            <div class="key-row"><span>Eshik / O‘rindiq</span><span>Ustiga tegish</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="guide-pane" data-pane="extra">
+        <div class="guide-cols">
+          <div class="guide-box">
+            <h4>Muzika qo‘yish (MP3)</h4>
+            <div class="key-row"><span>1-usul (Avtomatik)</span><span><b>muzika/</b> ga 1.mp3, 2.mp3... qo‘ying</span></div>
+            <div class="key-row"><span>2-usul (Tezkor)</span><span><b>Muzika</b> → <b>+ MP3 qo‘shish</b></span></div>
+            <div class="key-row"><span>Ro‘yxat fayli</span><span><code>muzika/playlist.js</code></span></div>
+            <div class="key-row"><span>Ovoz balansi</span><span>Ayol ovozi gapirganda pasayadi</span></div>
+          </div>
+
+          <div class="guide-box">
+            <h4>Navigator va 3D model</h4>
+            <div class="key-row"><span>Jonli Navigator</span><span>Ko‘chalar + yo‘nalish + ETA</span></div>
+            <div class="key-row"><span>Heading-Up / North-Up</span><span>Navigatordagi &#8593; tugmasi</span></div>
+            <div class="key-row"><span>O‘zbekcha ayol ovozi</span><span><code>uzbek_ovoz_yaratish.py</code></span></div>
+            <div class="key-row"><span>Maxsus 3D model</span><span><code>models/h130.glb</code> tashlang</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="guide-footer">
+        <button id="btn-guide-done" class="btn-mini primary">Tushunarli</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       FULLSCREEN REAL GPS NAVIGATOR MODAL (Auto-Locate + Search + Click Pin)
+       ====================================================================== -->
+  <div id="map-modal" class="modal-backdrop hidden">
+    <div class="modal-card map-card">
+      <div class="panel-header">
+        <div>
+          <h3>Butun O‘zbekiston Real GPS Navigator</h3>
+          <small id="map-coords">Joylashuv aniqlanmoqda...</small>
+        </div>
+        <div class="map-header-btns">
+          <button id="btn-map-uzb" class="btn-mini">Butun O‘zbekiston</button>
+          <button id="btn-map-locate" class="btn-mini">Mening joylashuvim</button>
+          <button id="btn-map-style" class="btn-mini">Ko‘chalar xaritasi</button>
+          <button id="btn-map-zin" class="btn-mini icon-sq" title="Yaqinlashtirish">+</button>
+          <button id="btn-map-zout" class="btn-mini icon-sq" title="Uzoqlashtirish">&minus;</button>
+          <button id="btn-close-map" class="icon-close" aria-label="Yopish">&times;</button>
+        </div>
+      </div>
+
+      <!-- Place Search Bar -->
+      <form id="map-search-form" class="map-search-bar" autocomplete="off">
+        <input type="text" id="map-search-input" placeholder="O‘zbekistondagi istalgan shahar, tuman yoki joy (Toshkent, Urgut, Buxoro, Xiva, Farg‘ona, Nukus)..." />
+        <button type="submit" class="btn-mini primary">Qidirish</button>
+      </form>
+      <div id="map-search-results" class="map-search-results hidden"></div>
+
+      <!-- Full-Width Draggable & Clickable Map Canvas -->
+      <div class="map-canvas-wrap full-width">
+        <canvas id="fullmap-canvas" width="960" height="470"></canvas>
+        <div class="map-click-hint">Xaritani suring &bull; Boradigan joyingizni bosib belgilang</div>
+        <div class="map-legend">
+          <span><i class="lg-heli"></i> Sizning joylashuvingiz</span>
+          <span><i class="lg-pad"></i> Tanlangan manzil</span>
+          <span><i class="lg-route"></i> Yo‘nalish</span>
+        </div>
+      </div>
+
+      <!-- Bottom Route Confirmation Bar -->
+      <div class="map-action-bar">
+        <div class="map-selected-info">
+          <b id="map-sel-title">Boradigan joy hali tanlanmadi</b>
+          <small id="map-sel-meta">Xaritada istalgan joyni bosing yoki yuqoridan qidiring</small>
+        </div>
+        <div class="map-action-btns">
+          <button id="btn-map-clear" class="btn-mini hidden">Bekor qilish</button>
+          <button id="btn-map-teleport" class="btn-mini" disabled>Shu yerga o‘tish</button>
+          <button id="btn-map-start-nav" class="btn-mini primary" disabled>Yo‘lni boshlash</button>
+          <button id="btn-map-fly-ap" class="btn-mini active-green" disabled>Avtopilotda uchish</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settings-modal" class="modal-backdrop hidden">
+    <div class="modal-card small-card">
+      <div class="panel-header">
+        <h3>Sozlamalar</h3>
+        <button id="btn-close-settings" class="icon-close" aria-label="Yopish">&times;</button>
+      </div>
+      <div class="settings-body">
+        <div class="setting-row">
+          <span>Grafika sifati</span>
+          <div class="segmented" id="settings-quality">
+            <button data-q="low">Past</button>
+            <button data-q="medium" class="active">O‘rta</button>
+            <button data-q="high">Yuqori</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span>Dvigatel ovozi</span>
+          <input type="range" id="volume-slider" min="0" max="100" value="65" />
+        </div>
+        <div class="setting-row">
+          <span>Parrak ovozi</span>
+          <button id="btn-settings-rotor-sound" class="btn-mini primary">Yoqiq</button>
+        </div>
+        <div class="setting-row">
+          <span>Ayol ovozi (Co-Pilot)</span>
+          <button id="btn-voice-toggle" class="btn-mini primary">Yoqiq</button>
+        </div>
+        <div class="setting-row">
+          <span>Mobil boshqaruv</span>
+          <button id="btn-settings-touch" class="btn-mini">Yoqish / O‘chirish</button>
+        </div>
+        <div class="setting-actions">
+          <button id="btn-reset-pos" class="btn-mini primary">Boshlang‘ich joyga qaytish</button>
+          <button id="btn-back-start" class="btn-mini">Bosh menyu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Three.js r128 + GLTFLoader -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"
+          onerror="this.onerror=null;this.src='https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+
+  <!-- User Music Playlist -->
+  <script src="muzika/playlist.js"></script>
+
+  <!-- Simulator Core Modules -->
+  <script src="js/audio.js"></script>
+  <script src="js/voice.js"></script>
+  <script src="js/music.js"></script>
+  <script src="js/weather.js"></script>
+  <script src="js/uzbekistan_world.js"></script>
+  <script src="js/helicopter.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
